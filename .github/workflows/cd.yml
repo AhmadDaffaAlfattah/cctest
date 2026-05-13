@@ -432,87 +432,6 @@ jobs:
 
           echo "path=$zipfile" >> "$GITHUB_OUTPUT"
           echo "size=$size"    >> "$GITHUB_OUTPUT"
-
-       # ──────────────────────────────────────────────────────────────
-      # AUTO CREATE POSTGRES DATABASE
-      # ──────────────────────────────────────────────────────────────
-      - name: Auto create PostgreSQL database
-        env:
-          PGHOST: ${{ secrets.PG_HOST }}
-          PGPORT: ${{ secrets.PG_PORT }}
-          PGUSER: ${{ secrets.PG_USER }}
-          PGPASSWORD: ${{ secrets.PG_PASSWORD }}
-
-          DB_NAME: ${{ steps.repo.outputs.name }}_db
-          DB_USER: ${{ steps.repo.outputs.name }}_user
-          DB_PASS: ${{ secrets.DB_PASSWORD }}
-
-        run: |
-          set -e
-
-          echo "Checking database..."
-
-          export PGPASSWORD="$PGPASSWORD"
-
-          DB_EXISTS=$(psql \
-            -h "$PGHOST" \
-            -U "$PGUSER" \
-            -p "$PGPORT" \
-            -d postgres \
-            -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'")
-
-          if [ "$DB_EXISTS" != "1" ]; then
-            echo "Creating database: $DB_NAME"
-
-            USER_EXISTS=$(psql \
-              -h "$PGHOST" \
-              -U "$PGUSER" \
-              -p "$PGPORT" \
-              -d postgres \
-              -tAc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'")
-
-            if [ "$USER_EXISTS" != "1" ]; then
-              psql \
-                -h "$PGHOST" \
-                -U "$PGUSER" \
-                -p "$PGPORT" \
-                -d postgres \
-                -c "CREATE USER \"$DB_USER\" WITH PASSWORD '$DB_PASS';"
-            fi
-
-            psql \
-              -h "$PGHOST" \
-              -U "$PGUSER" \
-              -p "$PGPORT" \
-              -d postgres \
-              -c "CREATE DATABASE \"$DB_NAME\" OWNER \"$DB_USER\";"
-
-            psql \
-              -h "$PGHOST" \
-              -U "$PGUSER" \
-              -p "$PGPORT" \
-              -d postgres \
-              -c "GRANT ALL PRIVILEGES ON DATABASE \"$DB_NAME\" TO \"$DB_USER\";"
-
-            echo "Database created."
-          else
-            echo "Database already exists."
-          fi
-
-      # ──────────────────────────────────────────────────────────────
-      # GENERATE BACKEND ENV
-      # ──────────────────────────────────────────────────────────────
-      - name: Generate backend .env
-        run: |
-          cat > backend/.env <<EOF
-          DATABASE_URL=postgresql://${{ steps.repo.outputs.name }}_user:${{ secrets.DB_PASSWORD }}@${{ secrets.PG_HOST }}:${{ secrets.PG_PORT }}/${{ steps.repo.outputs.name }}_db
-
-          SECRET_KEY=${{ secrets.SECRET_KEY }}
-
-          ENV=production
-          EOF
-
-          echo ".env generated"
       # ──────────────────────────────────────────────────────────────
       # DEPLOY ke DeployCC
       # ──────────────────────────────────────────────────────────────
@@ -561,6 +480,7 @@ jobs:
             -F "skip_fe_build=$skip_fe" \
             -F "skip_be_install=$skip_be" \
             -F "file=@$zipfile" \
+            -F "handle_db_on_server=true" \
             -A "GitHub-Actions-DeployCC" \
             -H "Expect:")
 
